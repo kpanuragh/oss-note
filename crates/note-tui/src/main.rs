@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use note_core::Workspace;
 
+mod action;
 mod block_text;
 
 fn main() -> Result<()> {
