@@ -41,3 +41,11 @@ fn dot_note_dir_is_ignored_in_tree() {
     assert_eq!(tree.len(), 1);
     assert_eq!(tree[0].title, "Top");
 }
+
+#[test]
+fn reading_missing_page_returns_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::open(dir.path()).unwrap();
+    let err = storage.read_page(Path::new("Nope.md")).unwrap_err();
+    assert!(matches!(err, note_core::CoreError::NotFound(_)), "expected NotFound, got {err:?}");
+}

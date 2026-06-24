@@ -37,8 +37,13 @@ impl Storage {
 
     pub fn read_page(&self, rel_path: &Path) -> Result<Page, CoreError> {
         let abs = self.root.join(rel_path);
-        let text = fs::read_to_string(&abs)
-            .map_err(|_| CoreError::NotFound(rel_path.display().to_string()))?;
+        let text = fs::read_to_string(&abs).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                CoreError::NotFound(rel_path.display().to_string())
+            } else {
+                CoreError::Io(e.to_string())
+            }
+        })?;
         parse_page(&text)
     }
 
@@ -57,7 +62,8 @@ impl Storage {
                 continue;
             }
             if path.extension().and_then(|e| e.to_str()) == Some("md") {
-                let page = self.read_page(path.strip_prefix(&self.root).unwrap())?;
+                let rel = path.strip_prefix(&self.root).unwrap();
+                let page = self.read_page(rel)?;
                 let stem = path.file_stem().unwrap().to_string_lossy().to_string();
                 let child_dir = dir.join(&stem);
                 let children = if child_dir.is_dir() {
@@ -68,7 +74,7 @@ impl Storage {
                 nodes.push(PageNode {
                     id: page.id,
                     title: page.title,
-                    rel_path: path.strip_prefix(&self.root).unwrap().to_path_buf(),
+                    rel_path: rel.to_path_buf(),
                     children,
                 });
             }
