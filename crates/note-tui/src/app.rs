@@ -241,15 +241,15 @@ impl AppState {
     }
 
     fn save(&mut self) {
-        let Some(o) = self.open.as_mut() else { return };
-        let rel_path = o.rel_path.clone();
-        let page_clone = o.page.clone();
-        match self.ws.save_page(&rel_path, &page_clone) {
+        let Some(rel) = self.open.as_ref().map(|o| o.rel_path.clone()) else { return };
+        // Disjoint-field borrow: &mut self.ws + &self.open.page, no whole-page clone.
+        let result = {
+            let o = self.open.as_ref().expect("open is Some, checked above");
+            self.ws.save_page(&rel, &o.page)
+        };
+        match result {
             Ok(()) => {
-                // Re-borrow open after ws borrow released
-                if let Some(o) = self.open.as_mut() {
-                    o.dirty = false;
-                }
+                if let Some(o) = self.open.as_mut() { o.dirty = false; }
                 self.status = "saved".into();
                 if let Err(e) = self.refresh_tree() {
                     self.status = format!("saved; tree refresh failed: {e}");
@@ -261,7 +261,8 @@ impl AppState {
 }
 
 /// Step an index by delta within [0, len), saturating at the ends.
-pub fn clamp_step(cur: usize, delta: i64, len: usize) -> usize {
+#[allow(dead_code)]
+fn clamp_step(cur: usize, delta: i64, len: usize) -> usize {
     let max = len.saturating_sub(1) as i64;
     let next = (cur as i64 + delta).clamp(0, max);
     next as usize
