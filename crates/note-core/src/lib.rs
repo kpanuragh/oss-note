@@ -7,6 +7,7 @@ pub use page_file::CoreError;
 pub mod storage;
 pub mod command;
 pub mod history;
+pub mod index;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
