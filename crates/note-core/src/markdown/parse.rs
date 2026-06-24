@@ -1,7 +1,7 @@
 use crate::model::{Block, BlockKind};
 
 /// Parse Markdown into a block tree. Never panics: unrecognized lines become
-/// `Raw` blocks. Nesting is driven by 2-space indentation on list-like lines.
+/// `Paragraph` blocks. Nesting is driven by 2-space indentation on list-like lines.
 pub fn parse_blocks(input: &str) -> Vec<Block> {
     let lines: Vec<&str> = input.lines().collect();
     let mut i = 0;
@@ -39,7 +39,7 @@ fn parse_at_depth(lines: &[&str], i: &mut usize, depth: usize) -> Vec<Block> {
             }
         }
 
-        let content = &raw[want_indent.min(raw.len())..];
+        let content = raw.get(want_indent..).unwrap_or("");
 
         // Fenced code block (may span multiple lines).
         if let Some(lang) = content.strip_prefix("```") {
@@ -48,11 +48,11 @@ fn parse_at_depth(lines: &[&str], i: &mut usize, depth: usize) -> Vec<Block> {
             let mut code_lines: Vec<String> = Vec::new();
             while *i < lines.len() {
                 let l = lines[*i];
-                if l[want_indent.min(l.len())..].trim_start() == "```" {
+                if l.get(want_indent..).unwrap_or("").trim_start() == "```" {
                     *i += 1;
                     break;
                 }
-                code_lines.push(l[want_indent.min(l.len())..].to_string());
+                code_lines.push(l.get(want_indent..).unwrap_or("").to_string());
                 *i += 1;
             }
             blocks.push(Block::new(BlockKind::Code { lang, code: code_lines.join("\n") }));
@@ -142,5 +142,12 @@ mod tests {
         assert!(matches!(&blocks[0].kind, BlockKind::BulletItem { text } if text == "parent"));
         assert_eq!(blocks[0].children.len(), 1);
         assert!(matches!(&blocks[0].children[0].kind, BlockKind::BulletItem { text } if text == "child"));
+    }
+
+    #[test]
+    fn does_not_panic_on_multibyte_input() {
+        let input = "  €uro note\n- café\n  - naïve child\n€\n";
+        let blocks = parse_blocks(input);
+        assert!(!blocks.is_empty());
     }
 }
