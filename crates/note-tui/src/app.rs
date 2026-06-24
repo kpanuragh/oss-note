@@ -34,6 +34,7 @@ pub struct AppState {
     pub should_quit: bool,
     #[allow(dead_code)]
     pub insert_buf: String,
+    pub slash_sel: usize,
 }
 
 /// Flatten the tree into (depth, node) rows for sidebar rendering and selection.
@@ -60,6 +61,7 @@ impl AppState {
             status: String::from("Tab: switch pane  /: search  q: quit"),
             should_quit: false,
             insert_buf: String::new(),
+            slash_sel: 0,
         })
     }
 
@@ -89,6 +91,15 @@ impl AppState {
     }
 
     pub fn apply(&mut self, action: Action) {
+        if self.mode == Mode::SlashMenu {
+            match action {
+                Action::MoveUp => return self.slash_move(-1),
+                Action::MoveDown => return self.slash_move(1),
+                Action::Confirm => return self.slash_confirm(),
+                Action::Cancel => { self.mode = Mode::Normal; return; }
+                _ => {}
+            }
+        }
         match action {
             Action::Quit => self.should_quit = true,
             Action::ToggleFocus => {
@@ -120,7 +131,8 @@ impl AppState {
             Action::Undo => self.history_step(true),
             Action::Redo => self.history_step(false),
             Action::Save => self.save(),
-            // Search / slash-menu actions handled in later tasks; ignore here.
+            Action::OpenSlashMenu => self.open_slash_menu(),
+            // Search actions handled in later tasks; ignore here.
             _ => {}
         }
     }
@@ -240,6 +252,48 @@ impl AppState {
         }
     }
 
+    pub const SLASH_KINDS: &'static [BlockKind] = &[
+        BlockKind::Paragraph { text: String::new() },
+        BlockKind::Heading { level: 1, text: String::new() },
+        BlockKind::Heading { level: 2, text: String::new() },
+        BlockKind::Heading { level: 3, text: String::new() },
+        BlockKind::BulletItem { text: String::new() },
+        BlockKind::NumberedItem { text: String::new() },
+        BlockKind::Todo { checked: false, text: String::new() },
+        BlockKind::Toggle { text: String::new() },
+        BlockKind::Quote { text: String::new() },
+        BlockKind::Callout { text: String::new() },
+        BlockKind::Code { lang: None, code: String::new() },
+        BlockKind::Divider,
+    ];
+
+    fn open_slash_menu(&mut self) {
+        if self.open.is_some() {
+            self.slash_sel = 0;
+            self.mode = Mode::SlashMenu;
+        }
+    }
+
+    fn slash_move(&mut self, delta: i64) {
+        self.slash_sel = clamp_step(self.slash_sel, delta, Self::SLASH_KINDS.len());
+    }
+
+    fn slash_confirm(&mut self) {
+        let target = Self::SLASH_KINDS[self.slash_sel].clone();
+        self.mode = Mode::Normal;
+        let Some(o) = self.open.as_mut() else { return };
+        let Some(b) = o.page.blocks.get(o.selected) else { return };
+        let id = b.id.clone();
+        // Preserve existing text into the new kind.
+        let text = block_text(&b.kind).to_string();
+        let new_kind = with_text(&target, text);
+        if let Err(e) = o.history.apply(&mut o.page, Command::EditBlock { id, kind: new_kind }) {
+            self.status = format!("change type failed: {e}");
+            return;
+        }
+        o.dirty = true;
+    }
+
     fn save(&mut self) {
         let Some(rel) = self.open.as_ref().map(|o| o.rel_path.clone()) else { return };
         // Disjoint-field borrow: &mut self.ws + &self.open.page, no whole-page clone.
@@ -342,6 +396,27 @@ mod tests {
         app.apply(Action::Undo); // undo the edit
         app.apply(Action::Undo); // undo the insert
         assert_eq!(app.open.as_ref().unwrap().page.blocks.len(), before);
+    }
+
+    #[test]
+    fn slash_menu_changes_block_kind_keeping_text() {
+        let (_d, ws) = seeded_ws();
+        let mut app = AppState::new(ws).unwrap();
+        app.open_page(std::path::Path::new("Home.md")).unwrap();
+        app.focus = crate::action::Focus::Editor;
+        app.open.as_mut().unwrap().selected = 0; // the "hello" paragraph
+
+        app.apply(crate::action::Action::OpenSlashMenu);
+        assert_eq!(app.mode, crate::action::Mode::SlashMenu);
+        // move to the Heading 1 entry
+        let target = AppState::SLASH_KINDS.iter()
+            .position(|k| matches!(k, note_core::model::BlockKind::Heading { level: 1, .. })).unwrap();
+        for _ in 0..target { app.apply(crate::action::Action::MoveDown); }
+        app.apply(crate::action::Action::Confirm);
+
+        let b = &app.open.as_ref().unwrap().page.blocks[0];
+        assert!(matches!(&b.kind, note_core::model::BlockKind::Heading { level: 1, text } if text == "hello"));
+        assert_eq!(app.mode, crate::action::Mode::Normal);
     }
 
     #[test]
