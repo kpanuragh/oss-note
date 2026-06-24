@@ -1,0 +1,9 @@
+# Cap parallel codegen to limit peak compile RAM (this machine: 12 cores / 23 GB).
+# Raise/lower to taste; lower if builds still spike memory.
+[build]
+jobs = 6
+
+# Optional: a lighter linker dramatically cuts link-time RAM. `mold` is not
+# installed by default — install it, then uncomment the two lines below.
+# [target.x86_64-unknown-linux-gnu]
+# rustflags = ["-C", "link-arg=-fuse-ld=mold"]

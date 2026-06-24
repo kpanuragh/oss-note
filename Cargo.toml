@@ -1,8 +1,14 @@
 [workspace]
-members = ["crates/note-core"]
+members = ["crates/note-core", "crates/note-tui"]
 resolver = "2"
 
 [workspace.package]
 edition = "2021"
 rust-version = "1.75"
 license = "MIT OR Apache-2.0"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
