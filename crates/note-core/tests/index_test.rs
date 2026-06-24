@@ -49,3 +49,17 @@ fn backlinks_are_tracked() {
     assert_eq!(back.len(), 1);
     assert_eq!(back[0], source.id.0);
 }
+
+#[test]
+fn second_rebuild_does_not_duplicate() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::open(dir.path()).unwrap();
+    storage.write_page(Path::new("Alpha.md"), &page("Alpha", "the quick brown fox")).unwrap();
+
+    let mut index = Index::open(&storage).unwrap();
+    index.rebuild(&storage).unwrap();
+    index.rebuild(&storage).unwrap();
+
+    let hits = index.search("fox").unwrap();
+    assert_eq!(hits.len(), 1);
+}

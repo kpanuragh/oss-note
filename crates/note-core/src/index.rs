@@ -23,6 +23,7 @@ impl Index {
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, body TEXT);
              CREATE TABLE IF NOT EXISTS links (src TEXT, dst TEXT);
+             CREATE INDEX IF NOT EXISTS links_dst ON links(dst);
              CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(id UNINDEXED, title, body);",
         )
         .map_err(|e| CoreError::Io(e.to_string()))?;
