@@ -15,7 +15,13 @@ fn write_blocks(blocks: &[Block], depth: usize, out: &mut String) {
     for (i, block) in blocks.iter().enumerate() {
         write_block(block, depth, out);
         // If this is a list-like block and the next block is NOT list-like, add a blank line.
-        if is_list_like(&block.kind) && i + 1 < blocks.len() && !is_list_like(&blocks[i + 1].kind) {
+        // Only fire when the block has no children: if it HAS children, the last child's own
+        // output already governs trailing spacing, and adding another \n would triple-newline.
+        if is_list_like(&block.kind)
+            && block.children.is_empty()
+            && i + 1 < blocks.len()
+            && !is_list_like(&blocks[i + 1].kind)
+        {
             out.push('\n');
         }
     }
@@ -124,5 +130,14 @@ fn main() {}
         parent.children.push(blk(BlockKind::BulletItem { text: "child".into() }));
         let out = serialize_blocks(&[parent]);
         assert_eq!(out, "- parent\n  - child\n");
+    }
+
+    #[test]
+    fn nested_nonlist_child_does_not_triple_newline() {
+        let mut parent = blk(BlockKind::BulletItem { text: "parent".into() });
+        parent.children.push(blk(BlockKind::Paragraph { text: "child".into() }));
+        let blocks = vec![parent, blk(BlockKind::Paragraph { text: "after".into() })];
+        let out = serialize_blocks(&blocks);
+        assert!(!out.contains("\n\n\n"), "unexpected triple newline:\n{out:?}");
     }
 }
