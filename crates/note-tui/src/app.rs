@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use note_core::model::Page;
+use note_core::model::{Block, BlockKind, Page};
 use note_core::storage::PageNode;
-use note_core::{CoreError, History, Workspace};
+use note_core::{Command, CoreError, History, Workspace};
 
-use crate::action::{Focus, Mode};
+use crate::action::{Action, Focus, Mode};
+use crate::block_text::{block_text, with_text};
 
 pub struct OpenPage {
     #[allow(dead_code)]
@@ -86,11 +87,190 @@ impl AppState {
         self.focus = Focus::Editor;
         Ok(())
     }
+
+    pub fn apply(&mut self, action: Action) {
+        match action {
+            Action::Quit => self.should_quit = true,
+            Action::ToggleFocus => {
+                self.focus = match self.focus {
+                    Focus::Sidebar => Focus::Editor,
+                    Focus::Editor => Focus::Sidebar,
+                };
+            }
+            Action::MoveUp => self.move_selection(-1),
+            Action::MoveDown => self.move_selection(1),
+            Action::Top => self.set_selection(0),
+            Action::Bottom => self.set_selection(usize::MAX),
+            Action::OpenSelected => {
+                if let Some((_, node)) = self.flat_tree.get(self.sidebar_sel).cloned() {
+                    if let Err(e) = self.open_page(&node.rel_path) {
+                        self.status = format!("open failed: {e}");
+                    }
+                }
+            }
+            Action::NewBlock => self.new_block(),
+            Action::EnterInsert => self.enter_insert(),
+            Action::InsertChar(c) => self.insert_buf.push(c),
+            Action::Backspace => { self.insert_buf.pop(); }
+            Action::Commit => self.commit_insert(),
+            Action::Cancel => { self.mode = Mode::Normal; self.insert_buf.clear(); }
+            Action::DeleteBlock => self.delete_block(),
+            Action::MoveBlockUp => self.move_block(-1),
+            Action::MoveBlockDown => self.move_block(1),
+            Action::Undo => self.history_step(true),
+            Action::Redo => self.history_step(false),
+            Action::Save => self.save(),
+            // Search / slash-menu actions handled in later tasks; ignore here.
+            _ => {}
+        }
+    }
+
+    fn move_selection(&mut self, delta: i64) {
+        match self.focus {
+            Focus::Sidebar => {
+                let n = self.flat_tree.len();
+                if n == 0 { return; }
+                self.sidebar_sel = clamp_step(self.sidebar_sel, delta, n);
+            }
+            Focus::Editor => {
+                if let Some(o) = self.open.as_mut() {
+                    let n = o.page.blocks.len();
+                    if n == 0 { return; }
+                    o.selected = clamp_step(o.selected, delta, n);
+                }
+            }
+        }
+    }
+
+    fn set_selection(&mut self, idx: usize) {
+        match self.focus {
+            Focus::Sidebar => {
+                let n = self.flat_tree.len();
+                if n > 0 { self.sidebar_sel = idx.min(n - 1); }
+            }
+            Focus::Editor => {
+                if let Some(o) = self.open.as_mut() {
+                    let n = o.page.blocks.len();
+                    if n > 0 { o.selected = idx.min(n - 1); }
+                }
+            }
+        }
+    }
+
+    fn new_block(&mut self) {
+        let Some(o) = self.open.as_mut() else { return };
+        let index = if o.page.blocks.is_empty() { 0 } else { o.selected + 1 };
+        let block = Block::new(BlockKind::Paragraph { text: String::new() });
+        if let Err(e) = o.history.apply(&mut o.page, Command::InsertBlock { index, block }) {
+            self.status = format!("insert failed: {e}");
+            return;
+        }
+        o.selected = index;
+        o.dirty = true;
+        self.insert_buf.clear();
+        self.mode = Mode::Insert;
+    }
+
+    fn enter_insert(&mut self) {
+        if let Some(o) = self.open.as_ref() {
+            if let Some(b) = o.page.blocks.get(o.selected) {
+                self.insert_buf = block_text(&b.kind).to_string();
+                self.mode = Mode::Insert;
+            }
+        }
+    }
+
+    fn commit_insert(&mut self) {
+        let buf = std::mem::take(&mut self.insert_buf);
+        self.mode = Mode::Normal;
+        let Some(o) = self.open.as_mut() else { return };
+        let Some(b) = o.page.blocks.get(o.selected) else { return };
+        let id = b.id.clone();
+        let new_kind = with_text(&b.kind, buf);
+        if let Err(e) = o.history.apply(&mut o.page, Command::EditBlock { id, kind: new_kind }) {
+            self.status = format!("edit failed: {e}");
+            return;
+        }
+        o.dirty = true;
+    }
+
+    fn delete_block(&mut self) {
+        let Some(o) = self.open.as_mut() else { return };
+        let Some(b) = o.page.blocks.get(o.selected) else { return };
+        let id = b.id.clone();
+        if let Err(e) = o.history.apply(&mut o.page, Command::DeleteBlock { id }) {
+            self.status = format!("delete failed: {e}");
+            return;
+        }
+        if o.selected >= o.page.blocks.len() {
+            o.selected = o.page.blocks.len().saturating_sub(1);
+        }
+        o.dirty = true;
+    }
+
+    fn move_block(&mut self, delta: i64) {
+        let Some(o) = self.open.as_mut() else { return };
+        let n = o.page.blocks.len();
+        if n == 0 { return; }
+        let Some(b) = o.page.blocks.get(o.selected) else { return };
+        let id = b.id.clone();
+        let to = clamp_step(o.selected, delta, n);
+        if to == o.selected { return; }
+        if let Err(e) = o.history.apply(&mut o.page, Command::MoveBlock { id, to_index: to }) {
+            self.status = format!("move failed: {e}");
+            return;
+        }
+        o.selected = to;
+        o.dirty = true;
+    }
+
+    fn history_step(&mut self, undo: bool) {
+        let Some(o) = self.open.as_mut() else { return };
+        let res = if undo { o.history.undo(&mut o.page) } else { o.history.redo(&mut o.page) };
+        match res {
+            Ok(changed) => {
+                if changed {
+                    o.dirty = true;
+                    if o.selected >= o.page.blocks.len() {
+                        o.selected = o.page.blocks.len().saturating_sub(1);
+                    }
+                }
+            }
+            Err(e) => self.status = format!("history failed: {e}"),
+        }
+    }
+
+    fn save(&mut self) {
+        let Some(o) = self.open.as_mut() else { return };
+        let rel_path = o.rel_path.clone();
+        let page_clone = o.page.clone();
+        match self.ws.save_page(&rel_path, &page_clone) {
+            Ok(()) => {
+                // Re-borrow open after ws borrow released
+                if let Some(o) = self.open.as_mut() {
+                    o.dirty = false;
+                }
+                self.status = "saved".into();
+                if let Err(e) = self.refresh_tree() {
+                    self.status = format!("saved; tree refresh failed: {e}");
+                }
+            }
+            Err(e) => self.status = format!("save failed: {e}"),
+        }
+    }
+}
+
+/// Step an index by delta within [0, len), saturating at the ends.
+pub fn clamp_step(cur: usize, delta: i64, len: usize) -> usize {
+    let max = len.saturating_sub(1) as i64;
+    let next = (cur as i64 + delta).clamp(0, max);
+    next as usize
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::action::Action;
     use note_core::model::{Block, BlockKind, Page, PageId};
     use note_core::Workspace;
     use std::path::Path;
@@ -129,5 +309,55 @@ mod tests {
         assert_eq!(open.page.blocks.len(), 1);
         assert_eq!(open.selected, 0);
         assert!(!open.dirty);
+    }
+
+    #[test]
+    fn new_block_then_type_then_commit_adds_block() {
+        let (_d, ws) = seeded_ws();
+        let mut app = AppState::new(ws).unwrap();
+        app.open_page(std::path::Path::new("Home.md")).unwrap();
+        let before = app.open.as_ref().unwrap().page.blocks.len();
+
+        app.apply(Action::NewBlock);
+        for c in "world".chars() { app.apply(Action::InsertChar(c)); }
+        app.apply(Action::Commit);
+
+        let page = &app.open.as_ref().unwrap().page;
+        assert_eq!(page.blocks.len(), before + 1);
+        let last = page.blocks.last().unwrap();
+        assert_eq!(crate::block_text::block_text(&last.kind), "world");
+        assert!(app.open.as_ref().unwrap().dirty);
+    }
+
+    #[test]
+    fn undo_removes_the_new_block() {
+        let (_d, ws) = seeded_ws();
+        let mut app = AppState::new(ws).unwrap();
+        app.open_page(std::path::Path::new("Home.md")).unwrap();
+        let before = app.open.as_ref().unwrap().page.blocks.len();
+        app.apply(Action::NewBlock);
+        app.apply(Action::Commit); // commit empty edit, still added a block
+        assert_eq!(app.open.as_ref().unwrap().page.blocks.len(), before + 1);
+        app.apply(Action::Undo); // undo the edit
+        app.apply(Action::Undo); // undo the insert
+        assert_eq!(app.open.as_ref().unwrap().page.blocks.len(), before);
+    }
+
+    #[test]
+    fn save_persists_to_disk() {
+        let (dir, ws) = seeded_ws();
+        let root = dir.path().to_path_buf();
+        let mut app = AppState::new(ws).unwrap();
+        app.open_page(std::path::Path::new("Home.md")).unwrap();
+        app.apply(Action::NewBlock);
+        for c in "persisted".chars() { app.apply(Action::InsertChar(c)); }
+        app.apply(Action::Commit);
+        app.apply(Action::Save);
+        assert!(!app.open.as_ref().unwrap().dirty);
+
+        // Reload from a fresh workspace
+        let ws2 = note_core::Workspace::open(&root).unwrap();
+        let reloaded = ws2.load_page(std::path::Path::new("Home.md")).unwrap();
+        assert!(reloaded.blocks.iter().any(|b| crate::block_text::block_text(&b.kind) == "persisted"));
     }
 }
