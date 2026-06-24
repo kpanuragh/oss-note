@@ -14,7 +14,7 @@ pub enum Change {
     BlocksChanged,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ApplyResult {
     pub inverse: Command,
     pub changes: Vec<Change>,
@@ -108,5 +108,63 @@ mod tests {
         let mut page = page_with(vec![]);
         let err = apply(&mut page, Command::DeleteBlock { id: crate::model::BlockId::new() });
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn move_block_inverse_restores_order() {
+        let block_a = Block::new(BlockKind::Paragraph { text: "A".into() });
+        let block_b = Block::new(BlockKind::Paragraph { text: "B".into() });
+        let block_c = Block::new(BlockKind::Paragraph { text: "C".into() });
+        let id_a = block_a.id.clone();
+        let id_b = block_b.id.clone();
+        let id_c = block_c.id.clone();
+        let mut page = page_with(vec![block_a, block_b, block_c]);
+
+        // Move C to index 0
+        let res = apply(&mut page, Command::MoveBlock { id: id_c.clone(), to_index: 0 }).unwrap();
+        assert_eq!(page.blocks[0].id, id_c);
+        assert_eq!(page.blocks[1].id, id_a);
+        assert_eq!(page.blocks[2].id, id_b);
+
+        // Apply inverse to restore original order
+        apply(&mut page, res.inverse).unwrap();
+        assert_eq!(page.blocks[0].id, id_a);
+        assert_eq!(page.blocks[1].id, id_b);
+        assert_eq!(page.blocks[2].id, id_c);
+    }
+
+    #[test]
+    fn move_block_inverse_restores_order_forward() {
+        let block_a = Block::new(BlockKind::Paragraph { text: "A".into() });
+        let block_b = Block::new(BlockKind::Paragraph { text: "B".into() });
+        let block_c = Block::new(BlockKind::Paragraph { text: "C".into() });
+        let id_a = block_a.id.clone();
+        let id_b = block_b.id.clone();
+        let id_c = block_c.id.clone();
+        let mut page = page_with(vec![block_a, block_b, block_c]);
+
+        // Move A to index 2
+        let res = apply(&mut page, Command::MoveBlock { id: id_a.clone(), to_index: 2 }).unwrap();
+        assert_eq!(page.blocks[0].id, id_b);
+        assert_eq!(page.blocks[1].id, id_c);
+        assert_eq!(page.blocks[2].id, id_a);
+
+        // Apply inverse to restore original order
+        apply(&mut page, res.inverse).unwrap();
+        assert_eq!(page.blocks[0].id, id_a);
+        assert_eq!(page.blocks[1].id, id_b);
+        assert_eq!(page.blocks[2].id, id_c);
+    }
+
+    #[test]
+    fn edit_and_move_unknown_id_error() {
+        let mut page = page_with(vec![]);
+        let unknown_id = BlockId::new();
+
+        let err1 = apply(&mut page, Command::EditBlock { id: unknown_id.clone(), kind: BlockKind::Paragraph { text: "x".into() } });
+        assert!(err1.is_err());
+
+        let err2 = apply(&mut page, Command::MoveBlock { id: unknown_id, to_index: 0 });
+        assert!(err2.is_err());
     }
 }
