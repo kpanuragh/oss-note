@@ -39,7 +39,10 @@ pub fn apply(page: &mut Page, cmd: Command) -> Result<ApplyResult, CoreError> {
             let idx = index_of(page, &id).ok_or_else(|| CoreError::NotFound(id.0.clone()))?;
             let removed = page.blocks.remove(idx);
             Ok(ApplyResult {
-                inverse: Command::InsertBlock { index: idx, block: removed },
+                inverse: Command::InsertBlock {
+                    index: idx,
+                    block: removed,
+                },
                 changes: vec![Change::BlocksChanged],
             })
         }
@@ -85,7 +88,14 @@ mod tests {
     fn insert_then_inverse_removes() {
         let mut page = page_with(vec![]);
         let block = Block::new(BlockKind::Paragraph { text: "hi".into() });
-        let res = apply(&mut page, Command::InsertBlock { index: 0, block: block.clone() }).unwrap();
+        let res = apply(
+            &mut page,
+            Command::InsertBlock {
+                index: 0,
+                block: block.clone(),
+            },
+        )
+        .unwrap();
         assert_eq!(page.blocks.len(), 1);
         // Applying the inverse should restore the empty state.
         apply(&mut page, res.inverse).unwrap();
@@ -97,7 +107,14 @@ mod tests {
         let block = Block::new(BlockKind::Paragraph { text: "old".into() });
         let id = block.id.clone();
         let mut page = page_with(vec![block]);
-        let res = apply(&mut page, Command::EditBlock { id: id.clone(), kind: BlockKind::Paragraph { text: "new".into() } }).unwrap();
+        let res = apply(
+            &mut page,
+            Command::EditBlock {
+                id: id.clone(),
+                kind: BlockKind::Paragraph { text: "new".into() },
+            },
+        )
+        .unwrap();
         assert!(matches!(&page.blocks[0].kind, BlockKind::Paragraph { text } if text == "new"));
         apply(&mut page, res.inverse).unwrap();
         assert!(matches!(&page.blocks[0].kind, BlockKind::Paragraph { text } if text == "old"));
@@ -106,7 +123,12 @@ mod tests {
     #[test]
     fn delete_unknown_id_errors() {
         let mut page = page_with(vec![]);
-        let err = apply(&mut page, Command::DeleteBlock { id: crate::model::BlockId::new() });
+        let err = apply(
+            &mut page,
+            Command::DeleteBlock {
+                id: crate::model::BlockId::new(),
+            },
+        );
         assert!(err.is_err());
     }
 
@@ -121,7 +143,14 @@ mod tests {
         let mut page = page_with(vec![block_a, block_b, block_c]);
 
         // Move C to index 0
-        let res = apply(&mut page, Command::MoveBlock { id: id_c.clone(), to_index: 0 }).unwrap();
+        let res = apply(
+            &mut page,
+            Command::MoveBlock {
+                id: id_c.clone(),
+                to_index: 0,
+            },
+        )
+        .unwrap();
         assert_eq!(page.blocks[0].id, id_c);
         assert_eq!(page.blocks[1].id, id_a);
         assert_eq!(page.blocks[2].id, id_b);
@@ -144,7 +173,14 @@ mod tests {
         let mut page = page_with(vec![block_a, block_b, block_c]);
 
         // Move A to index 2
-        let res = apply(&mut page, Command::MoveBlock { id: id_a.clone(), to_index: 2 }).unwrap();
+        let res = apply(
+            &mut page,
+            Command::MoveBlock {
+                id: id_a.clone(),
+                to_index: 2,
+            },
+        )
+        .unwrap();
         assert_eq!(page.blocks[0].id, id_b);
         assert_eq!(page.blocks[1].id, id_c);
         assert_eq!(page.blocks[2].id, id_a);
@@ -161,10 +197,22 @@ mod tests {
         let mut page = page_with(vec![]);
         let unknown_id = BlockId::new();
 
-        let err1 = apply(&mut page, Command::EditBlock { id: unknown_id.clone(), kind: BlockKind::Paragraph { text: "x".into() } });
+        let err1 = apply(
+            &mut page,
+            Command::EditBlock {
+                id: unknown_id.clone(),
+                kind: BlockKind::Paragraph { text: "x".into() },
+            },
+        );
         assert!(err1.is_err());
 
-        let err2 = apply(&mut page, Command::MoveBlock { id: unknown_id, to_index: 0 });
+        let err2 = apply(
+            &mut page,
+            Command::MoveBlock {
+                id: unknown_id,
+                to_index: 0,
+            },
+        );
         assert!(err2.is_err());
     }
 }

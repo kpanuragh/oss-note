@@ -10,6 +10,12 @@ impl BlockId {
     }
 }
 
+impl Default for BlockId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl std::fmt::Display for BlockId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
@@ -22,6 +28,12 @@ pub struct PageId(pub String);
 impl PageId {
     pub fn new() -> Self {
         PageId(Ulid::new().to_string())
+    }
+}
+
+impl Default for PageId {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -55,7 +67,11 @@ pub struct Block {
 
 impl Block {
     pub fn new(kind: BlockKind) -> Self {
-        Block { id: BlockId::new(), kind, children: Vec::new() }
+        Block {
+            id: BlockId::new(),
+            kind,
+            children: Vec::new(),
+        }
     }
 }
 
@@ -75,8 +91,12 @@ mod tests {
 
     #[test]
     fn block_new_has_unique_ids_and_no_children() {
-        let a = Block::new(BlockKind::Paragraph { text: "hello".into() });
-        let b = Block::new(BlockKind::Paragraph { text: "world".into() });
+        let a = Block::new(BlockKind::Paragraph {
+            text: "hello".into(),
+        });
+        let b = Block::new(BlockKind::Paragraph {
+            text: "world".into(),
+        });
         assert_ne!(a.id.0, b.id.0);
         assert!(a.children.is_empty());
         assert!(matches!(a.kind, BlockKind::Paragraph { .. }));

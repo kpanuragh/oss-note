@@ -86,19 +86,41 @@ mod tests {
     use super::*;
     use crate::model::{Block, BlockKind};
 
-    fn blk(kind: BlockKind) -> Block { Block::new(kind) }
+    fn blk(kind: BlockKind) -> Block {
+        Block::new(kind)
+    }
 
     #[test]
     fn serializes_core_blocks() {
         let blocks = vec![
-            blk(BlockKind::Heading { level: 1, text: "Title".into() }),
-            blk(BlockKind::Paragraph { text: "Hello world".into() }),
-            blk(BlockKind::Todo { checked: false, text: "Ship v1".into() }),
-            blk(BlockKind::Todo { checked: true, text: "Done".into() }),
-            blk(BlockKind::BulletItem { text: "a point".into() }),
-            blk(BlockKind::Quote { text: "wisdom".into() }),
-            blk(BlockKind::Callout { text: "note me".into() }),
-            blk(BlockKind::Code { lang: Some("rust".into()), code: "fn main() {}".into() }),
+            blk(BlockKind::Heading {
+                level: 1,
+                text: "Title".into(),
+            }),
+            blk(BlockKind::Paragraph {
+                text: "Hello world".into(),
+            }),
+            blk(BlockKind::Todo {
+                checked: false,
+                text: "Ship v1".into(),
+            }),
+            blk(BlockKind::Todo {
+                checked: true,
+                text: "Done".into(),
+            }),
+            blk(BlockKind::BulletItem {
+                text: "a point".into(),
+            }),
+            blk(BlockKind::Quote {
+                text: "wisdom".into(),
+            }),
+            blk(BlockKind::Callout {
+                text: "note me".into(),
+            }),
+            blk(BlockKind::Code {
+                lang: Some("rust".into()),
+                code: "fn main() {}".into(),
+            }),
             blk(BlockKind::Divider),
         ];
         let out = serialize_blocks(&blocks);
@@ -126,18 +148,34 @@ fn main() {}
 
     #[test]
     fn serializes_nested_bullets_with_two_space_indent() {
-        let mut parent = blk(BlockKind::BulletItem { text: "parent".into() });
-        parent.children.push(blk(BlockKind::BulletItem { text: "child".into() }));
+        let mut parent = blk(BlockKind::BulletItem {
+            text: "parent".into(),
+        });
+        parent.children.push(blk(BlockKind::BulletItem {
+            text: "child".into(),
+        }));
         let out = serialize_blocks(&[parent]);
         assert_eq!(out, "- parent\n  - child\n");
     }
 
     #[test]
     fn nested_nonlist_child_does_not_triple_newline() {
-        let mut parent = blk(BlockKind::BulletItem { text: "parent".into() });
-        parent.children.push(blk(BlockKind::Paragraph { text: "child".into() }));
-        let blocks = vec![parent, blk(BlockKind::Paragraph { text: "after".into() })];
+        let mut parent = blk(BlockKind::BulletItem {
+            text: "parent".into(),
+        });
+        parent.children.push(blk(BlockKind::Paragraph {
+            text: "child".into(),
+        }));
+        let blocks = vec![
+            parent,
+            blk(BlockKind::Paragraph {
+                text: "after".into(),
+            }),
+        ];
         let out = serialize_blocks(&blocks);
-        assert!(!out.contains("\n\n\n"), "unexpected triple newline:\n{out:?}");
+        assert!(
+            !out.contains("\n\n\n"),
+            "unexpected triple newline:\n{out:?}"
+        );
     }
 }

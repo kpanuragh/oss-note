@@ -32,7 +32,10 @@ impl Index {
 
     pub fn rebuild(&mut self, storage: &Storage) -> Result<(), CoreError> {
         let tree = storage.tree()?;
-        let tx = self.conn.transaction().map_err(|e| CoreError::Io(e.to_string()))?;
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| CoreError::Io(e.to_string()))?;
         tx.execute_batch("DELETE FROM pages; DELETE FROM links; DELETE FROM pages_fts;")
             .map_err(|e| CoreError::Io(e.to_string()))?;
         let mut flat: Vec<(String, Page)> = Vec::new();

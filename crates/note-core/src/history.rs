@@ -9,7 +9,10 @@ pub struct History {
 
 impl History {
     pub fn new() -> Self {
-        History { undo: Vec::new(), redo: Vec::new() }
+        History {
+            undo: Vec::new(),
+            redo: Vec::new(),
+        }
     }
 
     pub fn apply(&mut self, page: &mut Page, cmd: Command) -> Result<(), CoreError> {
@@ -20,14 +23,18 @@ impl History {
     }
 
     pub fn undo(&mut self, page: &mut Page) -> Result<bool, CoreError> {
-        let Some(cmd) = self.undo.pop() else { return Ok(false) };
+        let Some(cmd) = self.undo.pop() else {
+            return Ok(false);
+        };
         let result = apply(page, cmd)?;
         self.redo.push(result.inverse);
         Ok(true)
     }
 
     pub fn redo(&mut self, page: &mut Page) -> Result<bool, CoreError> {
-        let Some(cmd) = self.redo.pop() else { return Ok(false) };
+        let Some(cmd) = self.redo.pop() else {
+            return Ok(false);
+        };
         let result = apply(page, cmd)?;
         self.undo.push(result.inverse);
         Ok(true)
@@ -47,7 +54,14 @@ mod tests {
     use crate::model::{Block, BlockKind, Page, PageId};
 
     fn empty_page() -> Page {
-        Page { id: PageId::new(), title: "t".into(), created: String::new(), updated: String::new(), icon: None, blocks: vec![] }
+        Page {
+            id: PageId::new(),
+            title: "t".into(),
+            created: String::new(),
+            updated: String::new(),
+            icon: None,
+            blocks: vec![],
+        }
     }
 
     #[test]
@@ -55,7 +69,8 @@ mod tests {
         let mut page = empty_page();
         let mut hist = History::new();
         let block = Block::new(BlockKind::Paragraph { text: "x".into() });
-        hist.apply(&mut page, Command::InsertBlock { index: 0, block }).unwrap();
+        hist.apply(&mut page, Command::InsertBlock { index: 0, block })
+            .unwrap();
         assert_eq!(page.blocks.len(), 1);
 
         assert!(hist.undo(&mut page).unwrap());
@@ -78,10 +93,16 @@ mod tests {
         let mut hist = History::new();
 
         // Apply initial command
-        hist.apply(&mut page, Command::InsertBlock {
-            index: 0,
-            block: Block::new(BlockKind::Paragraph { text: "first".into() }),
-        }).unwrap();
+        hist.apply(
+            &mut page,
+            Command::InsertBlock {
+                index: 0,
+                block: Block::new(BlockKind::Paragraph {
+                    text: "first".into(),
+                }),
+            },
+        )
+        .unwrap();
         assert_eq!(page.blocks.len(), 1);
 
         // Undo brings page back to empty
@@ -89,13 +110,22 @@ mod tests {
         assert_eq!(page.blocks.len(), 0);
 
         // Apply new command clears redo stack
-        hist.apply(&mut page, Command::InsertBlock {
-            index: 0,
-            block: Block::new(BlockKind::Paragraph { text: "second".into() }),
-        }).unwrap();
+        hist.apply(
+            &mut page,
+            Command::InsertBlock {
+                index: 0,
+                block: Block::new(BlockKind::Paragraph {
+                    text: "second".into(),
+                }),
+            },
+        )
+        .unwrap();
 
         // Redo must return false since redo stack was cleared
-        assert!(!hist.redo(&mut page).unwrap(), "redo must return false after a new apply cleared the redo stack");
+        assert!(
+            !hist.redo(&mut page).unwrap(),
+            "redo must return false after a new apply cleared the redo stack"
+        );
 
         // Page must have exactly one block (the "second" one)
         assert_eq!(page.blocks.len(), 1);

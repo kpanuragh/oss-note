@@ -43,7 +43,11 @@ fn parse_at_depth(lines: &[&str], i: &mut usize, depth: usize) -> Vec<Block> {
 
         // Fenced code block (may span multiple lines).
         if let Some(lang) = content.strip_prefix("```") {
-            let lang = if lang.trim().is_empty() { None } else { Some(lang.trim().to_string()) };
+            let lang = if lang.trim().is_empty() {
+                None
+            } else {
+                Some(lang.trim().to_string())
+            };
             *i += 1;
             let mut code_lines: Vec<String> = Vec::new();
             while *i < lines.len() {
@@ -55,7 +59,10 @@ fn parse_at_depth(lines: &[&str], i: &mut usize, depth: usize) -> Vec<Block> {
                 code_lines.push(l.get(want_indent..).unwrap_or("").to_string());
                 *i += 1;
             }
-            blocks.push(Block::new(BlockKind::Code { lang, code: code_lines.join("\n") }));
+            blocks.push(Block::new(BlockKind::Code {
+                lang,
+                code: code_lines.join("\n"),
+            }));
             continue;
         }
 
@@ -73,36 +80,63 @@ fn classify_line(content: &str) -> BlockKind {
         return BlockKind::Divider;
     }
     if let Some(rest) = trimmed.strip_prefix("# ") {
-        return BlockKind::Heading { level: 1, text: rest.to_string() };
+        return BlockKind::Heading {
+            level: 1,
+            text: rest.to_string(),
+        };
     }
     if let Some(rest) = trimmed.strip_prefix("## ") {
-        return BlockKind::Heading { level: 2, text: rest.to_string() };
+        return BlockKind::Heading {
+            level: 2,
+            text: rest.to_string(),
+        };
     }
     if let Some(rest) = trimmed.strip_prefix("### ") {
-        return BlockKind::Heading { level: 3, text: rest.to_string() };
+        return BlockKind::Heading {
+            level: 3,
+            text: rest.to_string(),
+        };
     }
     if let Some(rest) = trimmed.strip_prefix("- [ ] ") {
-        return BlockKind::Todo { checked: false, text: rest.to_string() };
+        return BlockKind::Todo {
+            checked: false,
+            text: rest.to_string(),
+        };
     }
     if let Some(rest) = trimmed.strip_prefix("- [x] ") {
-        return BlockKind::Todo { checked: true, text: rest.to_string() };
+        return BlockKind::Todo {
+            checked: true,
+            text: rest.to_string(),
+        };
     }
     if let Some(rest) = trimmed.strip_prefix("> ") {
         if let Some(stripped) = rest.strip_suffix(" <!-- note:callout -->") {
-            return BlockKind::Callout { text: stripped.to_string() };
+            return BlockKind::Callout {
+                text: stripped.to_string(),
+            };
         }
-        return BlockKind::Quote { text: rest.to_string() };
+        return BlockKind::Quote {
+            text: rest.to_string(),
+        };
     }
     if let Some(rest) = trimmed.strip_prefix("- ") {
         if let Some(stripped) = rest.strip_suffix(" <!-- note:toggle -->") {
-            return BlockKind::Toggle { text: stripped.to_string() };
+            return BlockKind::Toggle {
+                text: stripped.to_string(),
+            };
         }
-        return BlockKind::BulletItem { text: rest.to_string() };
+        return BlockKind::BulletItem {
+            text: rest.to_string(),
+        };
     }
     if let Some(rest) = trimmed.strip_prefix("1. ") {
-        return BlockKind::NumberedItem { text: rest.to_string() };
+        return BlockKind::NumberedItem {
+            text: rest.to_string(),
+        };
     }
-    BlockKind::Paragraph { text: trimmed.to_string() }
+    BlockKind::Paragraph {
+        text: trimmed.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -113,15 +147,21 @@ mod tests {
     #[test]
     fn parses_heading_and_paragraph() {
         let blocks = parse_blocks("# Title\n\nHello world\n");
-        assert!(matches!(&blocks[0].kind, BlockKind::Heading { level: 1, text } if text == "Title"));
+        assert!(
+            matches!(&blocks[0].kind, BlockKind::Heading { level: 1, text } if text == "Title")
+        );
         assert!(matches!(&blocks[1].kind, BlockKind::Paragraph { text } if text == "Hello world"));
     }
 
     #[test]
     fn parses_todo_states() {
         let blocks = parse_blocks("- [ ] open\n- [x] done\n");
-        assert!(matches!(&blocks[0].kind, BlockKind::Todo { checked: false, text } if text == "open"));
-        assert!(matches!(&blocks[1].kind, BlockKind::Todo { checked: true, text } if text == "done"));
+        assert!(
+            matches!(&blocks[0].kind, BlockKind::Todo { checked: false, text } if text == "open")
+        );
+        assert!(
+            matches!(&blocks[1].kind, BlockKind::Todo { checked: true, text } if text == "done")
+        );
     }
 
     #[test]
@@ -133,7 +173,9 @@ mod tests {
     #[test]
     fn parses_fenced_code_with_lang() {
         let blocks = parse_blocks("```rust\nfn main() {}\n```\n");
-        assert!(matches!(&blocks[0].kind, BlockKind::Code { lang: Some(l), code } if l == "rust" && code == "fn main() {}"));
+        assert!(
+            matches!(&blocks[0].kind, BlockKind::Code { lang: Some(l), code } if l == "rust" && code == "fn main() {}")
+        );
     }
 
     #[test]
@@ -141,7 +183,9 @@ mod tests {
         let blocks = parse_blocks("- parent\n  - child\n");
         assert!(matches!(&blocks[0].kind, BlockKind::BulletItem { text } if text == "parent"));
         assert_eq!(blocks[0].children.len(), 1);
-        assert!(matches!(&blocks[0].children[0].kind, BlockKind::BulletItem { text } if text == "child"));
+        assert!(
+            matches!(&blocks[0].children[0].kind, BlockKind::BulletItem { text } if text == "child")
+        );
     }
 
     #[test]

@@ -102,7 +102,9 @@ icon: null
         let page = parse_page(text).unwrap();
         assert_eq!(page.id.0, "01J8X2ABCDEFGHJKMNPQRSTVWX");
         assert_eq!(page.title, "Roadmap");
-        assert!(matches!(&page.blocks[0].kind, BlockKind::Heading { level: 1, text } if text == "Roadmap"));
+        assert!(
+            matches!(&page.blocks[0].kind, BlockKind::Heading { level: 1, text } if text == "Roadmap")
+        );
 
         let out = serialize_page(&page);
         let reparsed = parse_page(&out).unwrap();
