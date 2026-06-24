@@ -71,4 +71,40 @@ mod tests {
         let mut hist = History::new();
         assert!(!hist.undo(&mut page).unwrap());
     }
+
+    #[test]
+    fn apply_after_undo_clears_redo() {
+        let mut page = empty_page();
+        let mut hist = History::new();
+
+        // Apply initial command
+        hist.apply(&mut page, Command::InsertBlock {
+            index: 0,
+            block: Block::new(BlockKind::Paragraph { text: "first".into() }),
+        }).unwrap();
+        assert_eq!(page.blocks.len(), 1);
+
+        // Undo brings page back to empty
+        assert!(hist.undo(&mut page).unwrap());
+        assert_eq!(page.blocks.len(), 0);
+
+        // Apply new command clears redo stack
+        hist.apply(&mut page, Command::InsertBlock {
+            index: 0,
+            block: Block::new(BlockKind::Paragraph { text: "second".into() }),
+        }).unwrap();
+
+        // Redo must return false since redo stack was cleared
+        assert!(!hist.redo(&mut page).unwrap(), "redo must return false after a new apply cleared the redo stack");
+
+        // Page must have exactly one block (the "second" one)
+        assert_eq!(page.blocks.len(), 1);
+    }
+
+    #[test]
+    fn redo_on_empty_history_returns_false() {
+        let mut page = empty_page();
+        let mut hist = History::new();
+        assert!(!hist.redo(&mut page).unwrap());
+    }
 }
