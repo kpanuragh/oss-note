@@ -4,6 +4,7 @@ pub mod model;
 pub mod markdown;
 pub mod page_file;
 pub use page_file::CoreError;
+pub mod storage;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
