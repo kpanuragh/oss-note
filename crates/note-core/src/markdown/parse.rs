@@ -56,7 +56,9 @@ fn parse_at_depth(lines: &[&str], i: &mut usize, depth: usize) -> Vec<Block> {
                     *i += 1;
                     break;
                 }
-                code_lines.push(l.get(want_indent..).unwrap_or("").to_string());
+                // Code content lines are stored verbatim (the serializer does not
+                // indent them with the block's own pad), so use the raw line.
+                code_lines.push(l.to_string());
                 *i += 1;
             }
             blocks.push(Block::new(BlockKind::Code {
@@ -79,9 +81,27 @@ fn classify_line(content: &str) -> BlockKind {
     if trimmed == "---" {
         return BlockKind::Divider;
     }
-    if let Some(rest) = trimmed.strip_prefix("# ") {
+    if let Some(rest) = trimmed.strip_prefix("###### ") {
         return BlockKind::Heading {
-            level: 1,
+            level: 6,
+            text: rest.to_string(),
+        };
+    }
+    if let Some(rest) = trimmed.strip_prefix("##### ") {
+        return BlockKind::Heading {
+            level: 5,
+            text: rest.to_string(),
+        };
+    }
+    if let Some(rest) = trimmed.strip_prefix("#### ") {
+        return BlockKind::Heading {
+            level: 4,
+            text: rest.to_string(),
+        };
+    }
+    if let Some(rest) = trimmed.strip_prefix("### ") {
+        return BlockKind::Heading {
+            level: 3,
             text: rest.to_string(),
         };
     }
@@ -91,9 +111,9 @@ fn classify_line(content: &str) -> BlockKind {
             text: rest.to_string(),
         };
     }
-    if let Some(rest) = trimmed.strip_prefix("### ") {
+    if let Some(rest) = trimmed.strip_prefix("# ") {
         return BlockKind::Heading {
-            level: 3,
+            level: 1,
             text: rest.to_string(),
         };
     }
@@ -186,6 +206,14 @@ mod tests {
         assert!(
             matches!(&blocks[0].children[0].kind, BlockKind::BulletItem { text } if text == "child")
         );
+    }
+
+    #[test]
+    fn parses_heading_levels_four_to_six() {
+        let blocks = parse_blocks("#### a\n##### b\n###### c\n");
+        assert!(matches!(&blocks[0].kind, BlockKind::Heading { level: 4, text } if text == "a"));
+        assert!(matches!(&blocks[1].kind, BlockKind::Heading { level: 5, text } if text == "b"));
+        assert!(matches!(&blocks[2].kind, BlockKind::Heading { level: 6, text } if text == "c"));
     }
 
     #[test]
