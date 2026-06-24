@@ -1,0 +1,4 @@
+/target
+**/node_modules
+.note/index.sqlite
+dist
