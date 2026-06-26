@@ -1,4 +1,4 @@
-use note_core::model::BlockKind;
+use crate::model::BlockKind;
 
 pub fn block_text(kind: &BlockKind) -> &str {
     match kind {

@@ -7,6 +7,7 @@ pub mod markdown;
 pub mod model;
 pub mod page_file;
 pub mod storage;
+pub mod text;
 pub mod workspace;
 
 pub use command::{apply, Change, Command};

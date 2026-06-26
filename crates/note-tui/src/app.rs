@@ -6,7 +6,7 @@ use note_core::storage::PageNode;
 use note_core::{Command, CoreError, History, Workspace};
 
 use crate::action::{Action, Focus, Mode};
-use crate::block_text::{block_text, with_text};
+use note_core::text::{block_text, with_text};
 
 pub struct OpenPage {
     pub rel_path: PathBuf,
@@ -609,7 +609,7 @@ mod tests {
         let page = &app.open.as_ref().unwrap().page;
         assert_eq!(page.blocks.len(), before + 1);
         let last = page.blocks.last().unwrap();
-        assert_eq!(crate::block_text::block_text(&last.kind), "world");
+        assert_eq!(note_core::text::block_text(&last.kind), "world");
         assert!(app.open.as_ref().unwrap().dirty);
     }
 
@@ -759,6 +759,6 @@ mod tests {
         assert!(reloaded
             .blocks
             .iter()
-            .any(|b| crate::block_text::block_text(&b.kind) == "persisted"));
+            .any(|b| note_core::text::block_text(&b.kind) == "persisted"));
     }
 }

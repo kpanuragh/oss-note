@@ -1,6 +1,5 @@
 mod action;
 mod app;
-mod block_text;
 mod ui;
 
 use std::io::{self, Stdout};

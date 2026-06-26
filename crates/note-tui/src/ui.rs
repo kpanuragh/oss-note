@@ -6,7 +6,7 @@ use ratatui::Frame;
 
 use crate::action::{Focus, Mode};
 use crate::app::AppState;
-use crate::block_text::{block_text, display_label};
+use note_core::text::{block_text, display_label};
 
 pub fn render(f: &mut Frame, app: &AppState) {
     let chunks = Layout::default()
