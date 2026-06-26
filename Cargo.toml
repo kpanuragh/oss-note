@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/note-core", "crates/note-tui"]
+members = ["crates/note-core", "crates/note-tui", "crates/note-gui-core"]
 resolver = "2"
 
 [workspace.package]
