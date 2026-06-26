@@ -57,7 +57,16 @@ fn render_sidebar(f: &mut Frame, app: &AppState, area: Rect) {
             } else {
                 "  "
             };
-            ListItem::new(format!("{marker}{indent}{}", node.title))
+            let expand = if !node.children.is_empty() {
+                if app.collapsed.contains(&node.id.0) {
+                    "▸ "
+                } else {
+                    "▾ "
+                }
+            } else {
+                "  "
+            };
+            ListItem::new(format!("{marker}{indent}{expand}{}", node.title))
         })
         .collect();
     let border = TuiBlock::default().borders(Borders::ALL).title("Pages");

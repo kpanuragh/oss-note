@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use note_core::model::{Block, BlockKind, Page};
@@ -19,6 +20,7 @@ pub struct AppState {
     pub ws: Workspace,
     pub tree: Vec<PageNode>,
     pub flat_tree: Vec<(usize, PageNode)>,
+    pub collapsed: HashSet<String>,
     pub sidebar_sel: usize,
     pub open: Option<OpenPage>,
     pub mode: Mode,
@@ -32,23 +34,33 @@ pub struct AppState {
     pub search_sel: usize,
 }
 
-/// Flatten the tree into (depth, node) rows for sidebar rendering and selection.
-fn flatten(nodes: &[PageNode], depth: usize, out: &mut Vec<(usize, PageNode)>) {
+/// Recursively flatten the tree into (depth, node) rows, skipping children of
+/// nodes whose id is in `collapsed`.
+fn flatten_respecting_collapsed(
+    nodes: &[PageNode],
+    collapsed: &HashSet<String>,
+    depth: usize,
+    out: &mut Vec<(usize, PageNode)>,
+) {
     for n in nodes {
         out.push((depth, n.clone()));
-        flatten(&n.children, depth + 1, out);
+        if !collapsed.contains(&n.id.0) {
+            flatten_respecting_collapsed(&n.children, collapsed, depth + 1, out);
+        }
     }
 }
 
 impl AppState {
     pub fn new(ws: Workspace) -> Result<Self, CoreError> {
         let tree = ws.tree()?;
+        let collapsed = HashSet::new();
         let mut flat = Vec::new();
-        flatten(&tree, 0, &mut flat);
+        flatten_respecting_collapsed(&tree, &collapsed, 0, &mut flat);
         Ok(AppState {
             ws,
             tree,
             flat_tree: flat,
+            collapsed,
             sidebar_sel: 0,
             open: None,
             mode: Mode::Normal,
@@ -65,13 +77,18 @@ impl AppState {
 
     pub fn refresh_tree(&mut self) -> Result<(), CoreError> {
         self.tree = self.ws.tree()?;
-        let mut flat = Vec::new();
-        flatten(&self.tree, 0, &mut flat);
-        self.flat_tree = flat;
+        self.rebuild_flat();
         if self.sidebar_sel >= self.flat_tree.len() {
             self.sidebar_sel = self.flat_tree.len().saturating_sub(1);
         }
         Ok(())
+    }
+
+    /// Rebuild `flat_tree` from `tree` + `collapsed` — pure UI state, no I/O.
+    fn rebuild_flat(&mut self) {
+        let mut flat = Vec::new();
+        flatten_respecting_collapsed(&self.tree, &self.collapsed, 0, &mut flat);
+        self.flat_tree = flat;
     }
 
     pub fn open_page(&mut self, rel: &Path) -> Result<(), CoreError> {
@@ -173,6 +190,24 @@ impl AppState {
                 self.search_query.clear();
                 self.search_results.clear();
                 self.search_sel = 0;
+            }
+            Action::ToggleExpand => {
+                if self.focus == Focus::Sidebar {
+                    if let Some((_, node)) = self.flat_tree.get(self.sidebar_sel).cloned() {
+                        if !node.children.is_empty() {
+                            let id = node.id.0.clone();
+                            if self.collapsed.contains(&id) {
+                                self.collapsed.remove(&id);
+                            } else {
+                                self.collapsed.insert(id);
+                            }
+                            self.rebuild_flat();
+                            if self.sidebar_sel >= self.flat_tree.len() {
+                                self.sidebar_sel = self.flat_tree.len().saturating_sub(1);
+                            }
+                        }
+                    }
+                }
             }
             _ => {}
         }
@@ -664,6 +699,44 @@ mod tests {
             .flat_tree
             .iter()
             .any(|(_, n)| n.title.starts_with("Untitled-")));
+    }
+
+    #[test]
+    fn toggle_expand_collapses_and_expands_children() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ws = Workspace::open(dir.path()).unwrap();
+
+        let parent = Page {
+            id: PageId::new(),
+            title: "Projects".into(),
+            created: String::new(),
+            updated: String::new(),
+            icon: None,
+            blocks: Vec::new(),
+        };
+        let child = Page {
+            id: PageId::new(),
+            title: "Roadmap".into(),
+            created: String::new(),
+            updated: String::new(),
+            icon: None,
+            blocks: Vec::new(),
+        };
+        ws.save_page(Path::new("Projects.md"), &parent).unwrap();
+        ws.save_page(Path::new("Projects/Roadmap.md"), &child)
+            .unwrap();
+
+        let mut app = AppState::new(ws).unwrap();
+        assert_eq!(app.flat_tree.len(), 2, "parent + child expanded by default");
+
+        app.focus = Focus::Sidebar;
+        app.sidebar_sel = 0;
+
+        app.apply(Action::ToggleExpand);
+        assert_eq!(app.flat_tree.len(), 1, "child hidden after collapse");
+
+        app.apply(Action::ToggleExpand);
+        assert_eq!(app.flat_tree.len(), 2, "child back after expand");
     }
 
     #[test]
