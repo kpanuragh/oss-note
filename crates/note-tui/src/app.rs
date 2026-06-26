@@ -35,6 +35,9 @@ pub struct AppState {
     #[allow(dead_code)]
     pub insert_buf: String,
     pub slash_sel: usize,
+    pub search_query: String,
+    pub search_results: Vec<note_core::SearchHit>,
+    pub search_sel: usize,
 }
 
 /// Flatten the tree into (depth, node) rows for sidebar rendering and selection.
@@ -62,6 +65,9 @@ impl AppState {
             should_quit: false,
             insert_buf: String::new(),
             slash_sel: 0,
+            search_query: String::new(),
+            search_results: Vec::new(),
+            search_sel: 0,
         })
     }
 
@@ -100,6 +106,17 @@ impl AppState {
                 _ => {}
             }
         }
+        if self.mode == Mode::Search {
+            match action {
+                Action::InsertChar(c) => { self.search_query.push(c); return self.run_search(); }
+                Action::Backspace => { self.search_query.pop(); return self.run_search(); }
+                Action::MoveUp => return { self.search_sel = clamp_step(self.search_sel, -1, self.search_results.len().max(1)); },
+                Action::MoveDown => return { self.search_sel = clamp_step(self.search_sel, 1, self.search_results.len().max(1)); },
+                Action::Confirm => return self.search_confirm(),
+                Action::Cancel => { self.mode = Mode::Normal; return; }
+                _ => {}
+            }
+        }
         match action {
             Action::Quit => self.should_quit = true,
             Action::ToggleFocus => {
@@ -132,7 +149,12 @@ impl AppState {
             Action::Redo => self.history_step(false),
             Action::Save => self.save(),
             Action::OpenSlashMenu => self.open_slash_menu(),
-            // Search actions handled in later tasks; ignore here.
+            Action::OpenSearch => {
+                self.mode = Mode::Search;
+                self.search_query.clear();
+                self.search_results.clear();
+                self.search_sel = 0;
+            }
             _ => {}
         }
     }
@@ -312,6 +334,37 @@ impl AppState {
             Err(e) => self.status = format!("save failed: {e}"),
         }
     }
+
+    fn run_search(&mut self) {
+        if self.search_query.is_empty() {
+            self.search_results.clear();
+            self.search_sel = 0;
+            return;
+        }
+        match self.ws.search(&self.search_query) {
+            Ok(hits) => {
+                self.search_results = hits;
+                if self.search_sel >= self.search_results.len() {
+                    self.search_sel = self.search_results.len().saturating_sub(1);
+                }
+            }
+            Err(e) => self.status = format!("search failed: {e}"),
+        }
+    }
+
+    fn search_confirm(&mut self) {
+        self.mode = Mode::Normal;
+        let Some(hit) = self.search_results.get(self.search_sel).cloned() else { return };
+        // Find the page's rel_path by matching id in the flattened tree.
+        let rel = self.flat_tree.iter().find(|(_, n)| n.id.0 == hit.page_id).map(|(_, n)| n.rel_path.clone());
+        if let Some(rel) = rel {
+            if let Err(e) = self.open_page(&rel) {
+                self.status = format!("open failed: {e}");
+            }
+        } else {
+            self.status = format!("page {} not in tree", hit.page_id);
+        }
+    }
 }
 
 /// Step an index by delta within [0, len), saturating at the ends.
@@ -416,6 +469,29 @@ mod tests {
 
         let b = &app.open.as_ref().unwrap().page.blocks[0];
         assert!(matches!(&b.kind, note_core::model::BlockKind::Heading { level: 1, text } if text == "hello"));
+        assert_eq!(app.mode, crate::action::Mode::Normal);
+    }
+
+    #[test]
+    fn search_finds_and_opens_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ws = note_core::Workspace::open(dir.path()).unwrap();
+        use note_core::model::{Block, BlockKind, Page, PageId};
+        let mk = |title: &str, body: &str| Page {
+            id: PageId::new(), title: title.into(), created: String::new(), updated: String::new(),
+            icon: None, blocks: vec![Block::new(BlockKind::Paragraph { text: body.into() })],
+        };
+        ws.save_page(std::path::Path::new("Alpha.md"), &mk("Alpha", "uniquetoken here")).unwrap();
+        ws.save_page(std::path::Path::new("Beta.md"), &mk("Beta", "nothing")).unwrap();
+
+        let mut app = AppState::new(ws).unwrap();
+        app.apply(crate::action::Action::OpenSearch);
+        for c in "uniquetoken".chars() { app.apply(crate::action::Action::InsertChar(c)); }
+        assert_eq!(app.search_results.len(), 1);
+        assert_eq!(app.search_results[0].title, "Alpha");
+
+        app.apply(crate::action::Action::Confirm);
+        assert_eq!(app.open.as_ref().unwrap().page.title, "Alpha");
         assert_eq!(app.mode, crate::action::Mode::Normal);
     }
 
