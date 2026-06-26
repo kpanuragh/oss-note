@@ -443,7 +443,11 @@ impl AppState {
             }
             n += 1;
         };
-        let title = rel.file_stem().unwrap().to_string_lossy().to_string();
+        let title = rel
+            .file_stem()
+            .expect("Untitled name always has a stem")
+            .to_string_lossy()
+            .to_string();
         let page = Page {
             id: PageId::new(),
             title,

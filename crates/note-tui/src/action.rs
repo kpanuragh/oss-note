@@ -34,8 +34,6 @@ pub enum Action {
     Redo,
     Save,
     OpenSearch,
-    // No keymap binding yet; used in tests and by the apply handler directly.
-    #[allow(dead_code)]
     OpenSlashMenu,
     InsertChar(char),
     Backspace,
@@ -84,7 +82,8 @@ pub fn map_key(mode: Mode, focus: Focus, key: KeyEvent) -> Option<Action> {
                 (_, KeyCode::Char('k')) | (_, KeyCode::Up) => Some(Action::MoveUp),
                 (_, KeyCode::Char('g')) => Some(Action::Top),
                 (_, KeyCode::Char('G')) => Some(Action::Bottom),
-                (_, KeyCode::Char('/')) => Some(Action::OpenSearch),
+                (Focus::Editor, KeyCode::Char('/')) => Some(Action::OpenSlashMenu),
+                (Focus::Sidebar, KeyCode::Char('/')) => Some(Action::OpenSearch),
                 (_, KeyCode::Char('u')) => Some(Action::Undo),
                 (Focus::Sidebar, KeyCode::Enter) => Some(Action::OpenSelected),
                 (Focus::Sidebar, KeyCode::Char('o')) => Some(Action::NewPage),
@@ -171,6 +170,18 @@ mod tests {
         assert!(matches!(
             map_key(Mode::Normal, Focus::Sidebar, k(KeyCode::Char('o'))),
             Some(Action::NewPage)
+        ));
+    }
+
+    #[test]
+    fn slash_and_search_are_focus_aware() {
+        assert!(matches!(
+            map_key(Mode::Normal, Focus::Editor, k(KeyCode::Char('/'))),
+            Some(Action::OpenSlashMenu)
+        ));
+        assert!(matches!(
+            map_key(Mode::Normal, Focus::Sidebar, k(KeyCode::Char('/'))),
+            Some(Action::OpenSearch)
         ));
     }
 

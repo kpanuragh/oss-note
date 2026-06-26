@@ -41,7 +41,6 @@ pub fn with_text(kind: &BlockKind, text: String) -> BlockKind {
     }
 }
 
-#[allow(dead_code)]
 pub fn display_label(kind: &BlockKind) -> &'static str {
     match kind {
         BlockKind::Paragraph { .. } => "Paragraph",

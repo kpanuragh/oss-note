@@ -33,8 +33,8 @@ fn main() -> Result<()> {
     let mut app = AppState::new(ws).context("failed to load workspace")?;
 
     enable_raw_mode().context("enable raw mode")?;
-    execute!(io::stdout(), EnterAlternateScreen).context("enter alternate screen")?;
     let _guard = TermGuard;
+    execute!(io::stdout(), EnterAlternateScreen).context("enter alternate screen")?;
     let mut term = Terminal::new(CrosstermBackend::new(io::stdout())).context("init terminal")?;
 
     run(&mut term, &mut app)?;
