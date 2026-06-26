@@ -52,7 +52,11 @@ fn render_sidebar(f: &mut Frame, app: &AppState, area: Rect) {
         .enumerate()
         .map(|(i, (depth, node))| {
             let indent = "  ".repeat(*depth);
-            let marker = if focused && i == app.sidebar_sel { "> " } else { "  " };
+            let marker = if focused && i == app.sidebar_sel {
+                "> "
+            } else {
+                "  "
+            };
             ListItem::new(format!("{marker}{indent}{}", node.title))
         })
         .collect();
@@ -63,7 +67,10 @@ fn render_sidebar(f: &mut Frame, app: &AppState, area: Rect) {
 fn render_editor(f: &mut Frame, app: &AppState, area: Rect) {
     let focused = app.focus == Focus::Editor;
     let border = TuiBlock::default().borders(Borders::ALL).title(
-        app.open.as_ref().map(|o| o.page.title.clone()).unwrap_or_else(|| "No page".into()),
+        app.open
+            .as_ref()
+            .map(|o| o.page.title.clone())
+            .unwrap_or_else(|| "No page".into()),
     );
     let lines: Vec<Line> = match app.open.as_ref() {
         None => vec![Line::from("Select a page in the sidebar and press Enter.")],
@@ -82,7 +89,10 @@ fn render_editor(f: &mut Frame, app: &AppState, area: Rect) {
                 let prefix = format!("{:<9} ", display_label(&b.kind));
                 let line = format!("{prefix}{shown}");
                 if selected {
-                    Line::from(Span::styled(line, Style::default().add_modifier(Modifier::REVERSED)))
+                    Line::from(Span::styled(
+                        line,
+                        Style::default().add_modifier(Modifier::REVERSED),
+                    ))
                 } else {
                     Line::from(line)
                 }
@@ -98,7 +108,10 @@ fn render_search(f: &mut Frame, app: &AppState, area: Rect) {
     let mut items: Vec<ListItem> = vec![ListItem::new(format!("/{}", app.search_query))];
     for (i, hit) in app.search_results.iter().enumerate() {
         let marker = if i == app.search_sel { "> " } else { "  " };
-        items.push(ListItem::new(format!("{marker}{} — {}", hit.title, hit.snippet)));
+        items.push(ListItem::new(format!(
+            "{marker}{} — {}",
+            hit.title, hit.snippet
+        )));
     }
     let border = TuiBlock::default().borders(Borders::ALL).title("Search");
     f.render_widget(List::new(items).block(border), popup);
@@ -115,7 +128,9 @@ fn render_slash(f: &mut Frame, app: &AppState, area: Rect) {
             ListItem::new(format!("{marker}{}", display_label(k)))
         })
         .collect();
-    let border = TuiBlock::default().borders(Borders::ALL).title("Block type");
+    let border = TuiBlock::default()
+        .borders(Borders::ALL)
+        .title("Block type");
     f.render_widget(List::new(items).block(border), popup);
 }
 
@@ -149,10 +164,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut ws = note_core::Workspace::open(dir.path()).unwrap();
         let page = Page {
-            id: PageId::new(), title: "Home".into(), created: String::new(), updated: String::new(),
-            icon: None, blocks: vec![Block::new(BlockKind::Heading { level: 1, text: "Welcome".into() })],
+            id: PageId::new(),
+            title: "Home".into(),
+            created: String::new(),
+            updated: String::new(),
+            icon: None,
+            blocks: vec![Block::new(BlockKind::Heading {
+                level: 1,
+                text: "Welcome".into(),
+            })],
         };
-        ws.save_page(std::path::Path::new("Home.md"), &page).unwrap();
+        ws.save_page(std::path::Path::new("Home.md"), &page)
+            .unwrap();
         std::mem::forget(dir); // keep temp dir alive for the test process
         let mut app = AppState::new(ws).unwrap();
         app.open_page(std::path::Path::new("Home.md")).unwrap();

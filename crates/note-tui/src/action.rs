@@ -5,7 +5,6 @@ pub enum Mode {
     Normal,
     Insert,
     Search,
-    #[allow(dead_code)]
     SlashMenu,
 }
 
@@ -35,6 +34,7 @@ pub enum Action {
     Redo,
     Save,
     OpenSearch,
+    // No keymap binding yet; used in tests and by the apply handler directly.
     #[allow(dead_code)]
     OpenSlashMenu,
     InsertChar(char),
@@ -90,7 +90,9 @@ pub fn map_key(mode: Mode, focus: Focus, key: KeyEvent) -> Option<Action> {
                 (Focus::Sidebar, KeyCode::Char('o')) => Some(Action::NewPage),
                 (Focus::Sidebar, KeyCode::Char(' ')) => Some(Action::ToggleExpand),
                 (Focus::Editor, KeyCode::Char('o')) => Some(Action::NewBlock),
-                (Focus::Editor, KeyCode::Char('i')) | (Focus::Editor, KeyCode::Enter) => Some(Action::EnterInsert),
+                (Focus::Editor, KeyCode::Char('i')) | (Focus::Editor, KeyCode::Enter) => {
+                    Some(Action::EnterInsert)
+                }
                 (Focus::Editor, KeyCode::Char('x')) => Some(Action::DeleteBlock),
                 (Focus::Editor, KeyCode::Char('J')) => Some(Action::MoveBlockDown),
                 (Focus::Editor, KeyCode::Char('K')) => Some(Action::MoveBlockUp),

@@ -8,10 +8,8 @@ use crate::action::{Action, Focus, Mode};
 use crate::block_text::{block_text, with_text};
 
 pub struct OpenPage {
-    #[allow(dead_code)]
     pub rel_path: PathBuf,
     pub page: Page,
-    #[allow(dead_code)]
     pub history: History,
     pub selected: usize,
     pub dirty: bool,
@@ -19,20 +17,14 @@ pub struct OpenPage {
 
 pub struct AppState {
     pub ws: Workspace,
-    #[allow(dead_code)]
     pub tree: Vec<PageNode>,
     pub flat_tree: Vec<(usize, PageNode)>,
-    #[allow(dead_code)]
     pub sidebar_sel: usize,
     pub open: Option<OpenPage>,
-    #[allow(dead_code)]
     pub mode: Mode,
     pub focus: Focus,
-    #[allow(dead_code)]
     pub status: String,
-    #[allow(dead_code)]
     pub should_quit: bool,
-    #[allow(dead_code)]
     pub insert_buf: String,
     pub slash_sel: usize,
     pub search_query: String,
@@ -71,7 +63,6 @@ impl AppState {
         })
     }
 
-    #[allow(dead_code)]
     pub fn refresh_tree(&mut self) -> Result<(), CoreError> {
         self.tree = self.ws.tree()?;
         let mut flat = Vec::new();
@@ -102,18 +93,40 @@ impl AppState {
                 Action::MoveUp => return self.slash_move(-1),
                 Action::MoveDown => return self.slash_move(1),
                 Action::Confirm => return self.slash_confirm(),
-                Action::Cancel => { self.mode = Mode::Normal; return; }
+                Action::Cancel => {
+                    self.mode = Mode::Normal;
+                    return;
+                }
                 _ => {}
             }
         }
         if self.mode == Mode::Search {
             match action {
-                Action::InsertChar(c) => { self.search_query.push(c); return self.run_search(); }
-                Action::Backspace => { self.search_query.pop(); return self.run_search(); }
-                Action::MoveUp => return { self.search_sel = clamp_step(self.search_sel, -1, self.search_results.len().max(1)); },
-                Action::MoveDown => return { self.search_sel = clamp_step(self.search_sel, 1, self.search_results.len().max(1)); },
+                Action::InsertChar(c) => {
+                    self.search_query.push(c);
+                    return self.run_search();
+                }
+                Action::Backspace => {
+                    self.search_query.pop();
+                    return self.run_search();
+                }
+                Action::MoveUp => {
+                    return {
+                        self.search_sel =
+                            clamp_step(self.search_sel, -1, self.search_results.len().max(1));
+                    }
+                }
+                Action::MoveDown => {
+                    return {
+                        self.search_sel =
+                            clamp_step(self.search_sel, 1, self.search_results.len().max(1));
+                    }
+                }
                 Action::Confirm => return self.search_confirm(),
-                Action::Cancel => { self.mode = Mode::Normal; return; }
+                Action::Cancel => {
+                    self.mode = Mode::Normal;
+                    return;
+                }
                 _ => {}
             }
         }
@@ -136,12 +149,18 @@ impl AppState {
                     }
                 }
             }
+            Action::NewPage => self.new_page(),
             Action::NewBlock => self.new_block(),
             Action::EnterInsert => self.enter_insert(),
             Action::InsertChar(c) => self.insert_buf.push(c),
-            Action::Backspace => { self.insert_buf.pop(); }
+            Action::Backspace => {
+                self.insert_buf.pop();
+            }
             Action::Commit => self.commit_insert(),
-            Action::Cancel => { self.mode = Mode::Normal; self.insert_buf.clear(); }
+            Action::Cancel => {
+                self.mode = Mode::Normal;
+                self.insert_buf.clear();
+            }
             Action::DeleteBlock => self.delete_block(),
             Action::MoveBlockUp => self.move_block(-1),
             Action::MoveBlockDown => self.move_block(1),
@@ -163,13 +182,17 @@ impl AppState {
         match self.focus {
             Focus::Sidebar => {
                 let n = self.flat_tree.len();
-                if n == 0 { return; }
+                if n == 0 {
+                    return;
+                }
                 self.sidebar_sel = clamp_step(self.sidebar_sel, delta, n);
             }
             Focus::Editor => {
                 if let Some(o) = self.open.as_mut() {
                     let n = o.page.blocks.len();
-                    if n == 0 { return; }
+                    if n == 0 {
+                        return;
+                    }
                     o.selected = clamp_step(o.selected, delta, n);
                 }
             }
@@ -180,12 +203,16 @@ impl AppState {
         match self.focus {
             Focus::Sidebar => {
                 let n = self.flat_tree.len();
-                if n > 0 { self.sidebar_sel = idx.min(n - 1); }
+                if n > 0 {
+                    self.sidebar_sel = idx.min(n - 1);
+                }
             }
             Focus::Editor => {
                 if let Some(o) = self.open.as_mut() {
                     let n = o.page.blocks.len();
-                    if n > 0 { o.selected = idx.min(n - 1); }
+                    if n > 0 {
+                        o.selected = idx.min(n - 1);
+                    }
                 }
             }
         }
@@ -193,9 +220,18 @@ impl AppState {
 
     fn new_block(&mut self) {
         let Some(o) = self.open.as_mut() else { return };
-        let index = if o.page.blocks.is_empty() { 0 } else { o.selected + 1 };
-        let block = Block::new(BlockKind::Paragraph { text: String::new() });
-        if let Err(e) = o.history.apply(&mut o.page, Command::InsertBlock { index, block }) {
+        let index = if o.page.blocks.is_empty() {
+            0
+        } else {
+            o.selected + 1
+        };
+        let block = Block::new(BlockKind::Paragraph {
+            text: String::new(),
+        });
+        if let Err(e) = o
+            .history
+            .apply(&mut o.page, Command::InsertBlock { index, block })
+        {
             self.status = format!("insert failed: {e}");
             return;
         }
@@ -218,10 +254,15 @@ impl AppState {
         let buf = std::mem::take(&mut self.insert_buf);
         self.mode = Mode::Normal;
         let Some(o) = self.open.as_mut() else { return };
-        let Some(b) = o.page.blocks.get(o.selected) else { return };
+        let Some(b) = o.page.blocks.get(o.selected) else {
+            return;
+        };
         let id = b.id.clone();
         let new_kind = with_text(&b.kind, buf);
-        if let Err(e) = o.history.apply(&mut o.page, Command::EditBlock { id, kind: new_kind }) {
+        if let Err(e) = o
+            .history
+            .apply(&mut o.page, Command::EditBlock { id, kind: new_kind })
+        {
             self.status = format!("edit failed: {e}");
             return;
         }
@@ -230,7 +271,9 @@ impl AppState {
 
     fn delete_block(&mut self) {
         let Some(o) = self.open.as_mut() else { return };
-        let Some(b) = o.page.blocks.get(o.selected) else { return };
+        let Some(b) = o.page.blocks.get(o.selected) else {
+            return;
+        };
         let id = b.id.clone();
         if let Err(e) = o.history.apply(&mut o.page, Command::DeleteBlock { id }) {
             self.status = format!("delete failed: {e}");
@@ -245,12 +288,21 @@ impl AppState {
     fn move_block(&mut self, delta: i64) {
         let Some(o) = self.open.as_mut() else { return };
         let n = o.page.blocks.len();
-        if n == 0 { return; }
-        let Some(b) = o.page.blocks.get(o.selected) else { return };
+        if n == 0 {
+            return;
+        }
+        let Some(b) = o.page.blocks.get(o.selected) else {
+            return;
+        };
         let id = b.id.clone();
         let to = clamp_step(o.selected, delta, n);
-        if to == o.selected { return; }
-        if let Err(e) = o.history.apply(&mut o.page, Command::MoveBlock { id, to_index: to }) {
+        if to == o.selected {
+            return;
+        }
+        if let Err(e) = o
+            .history
+            .apply(&mut o.page, Command::MoveBlock { id, to_index: to })
+        {
             self.status = format!("move failed: {e}");
             return;
         }
@@ -260,7 +312,11 @@ impl AppState {
 
     fn history_step(&mut self, undo: bool) {
         let Some(o) = self.open.as_mut() else { return };
-        let res = if undo { o.history.undo(&mut o.page) } else { o.history.redo(&mut o.page) };
+        let res = if undo {
+            o.history.undo(&mut o.page)
+        } else {
+            o.history.redo(&mut o.page)
+        };
         match res {
             Ok(changed) => {
                 if changed {
@@ -275,17 +331,44 @@ impl AppState {
     }
 
     pub const SLASH_KINDS: &'static [BlockKind] = &[
-        BlockKind::Paragraph { text: String::new() },
-        BlockKind::Heading { level: 1, text: String::new() },
-        BlockKind::Heading { level: 2, text: String::new() },
-        BlockKind::Heading { level: 3, text: String::new() },
-        BlockKind::BulletItem { text: String::new() },
-        BlockKind::NumberedItem { text: String::new() },
-        BlockKind::Todo { checked: false, text: String::new() },
-        BlockKind::Toggle { text: String::new() },
-        BlockKind::Quote { text: String::new() },
-        BlockKind::Callout { text: String::new() },
-        BlockKind::Code { lang: None, code: String::new() },
+        BlockKind::Paragraph {
+            text: String::new(),
+        },
+        BlockKind::Heading {
+            level: 1,
+            text: String::new(),
+        },
+        BlockKind::Heading {
+            level: 2,
+            text: String::new(),
+        },
+        BlockKind::Heading {
+            level: 3,
+            text: String::new(),
+        },
+        BlockKind::BulletItem {
+            text: String::new(),
+        },
+        BlockKind::NumberedItem {
+            text: String::new(),
+        },
+        BlockKind::Todo {
+            checked: false,
+            text: String::new(),
+        },
+        BlockKind::Toggle {
+            text: String::new(),
+        },
+        BlockKind::Quote {
+            text: String::new(),
+        },
+        BlockKind::Callout {
+            text: String::new(),
+        },
+        BlockKind::Code {
+            lang: None,
+            code: String::new(),
+        },
         BlockKind::Divider,
     ];
 
@@ -304,12 +387,17 @@ impl AppState {
         let target = Self::SLASH_KINDS[self.slash_sel].clone();
         self.mode = Mode::Normal;
         let Some(o) = self.open.as_mut() else { return };
-        let Some(b) = o.page.blocks.get(o.selected) else { return };
+        let Some(b) = o.page.blocks.get(o.selected) else {
+            return;
+        };
         let id = b.id.clone();
         // Preserve existing text into the new kind.
         let text = block_text(&b.kind).to_string();
         let new_kind = with_text(&target, text);
-        if let Err(e) = o.history.apply(&mut o.page, Command::EditBlock { id, kind: new_kind }) {
+        if let Err(e) = o
+            .history
+            .apply(&mut o.page, Command::EditBlock { id, kind: new_kind })
+        {
             self.status = format!("change type failed: {e}");
             return;
         }
@@ -317,7 +405,9 @@ impl AppState {
     }
 
     fn save(&mut self) {
-        let Some(rel) = self.open.as_ref().map(|o| o.rel_path.clone()) else { return };
+        let Some(rel) = self.open.as_ref().map(|o| o.rel_path.clone()) else {
+            return;
+        };
         // Disjoint-field borrow: &mut self.ws + &self.open.page, no whole-page clone.
         let result = {
             let o = self.open.as_ref().expect("open is Some, checked above");
@@ -325,7 +415,9 @@ impl AppState {
         };
         match result {
             Ok(()) => {
-                if let Some(o) = self.open.as_mut() { o.dirty = false; }
+                if let Some(o) = self.open.as_mut() {
+                    o.dirty = false;
+                }
                 self.status = "saved".into();
                 if let Err(e) = self.refresh_tree() {
                     self.status = format!("saved; tree refresh failed: {e}");
@@ -333,6 +425,42 @@ impl AppState {
             }
             Err(e) => self.status = format!("save failed: {e}"),
         }
+    }
+
+    /// Create a new top-level page "Untitled-N.md" and refresh the tree.
+    pub fn new_page(&mut self) {
+        use note_core::model::{Page, PageId};
+        // Pick a non-colliding name.
+        let mut n = 1;
+        let rel = loop {
+            let name = format!("Untitled-{n}.md");
+            if !self
+                .flat_tree
+                .iter()
+                .any(|(_, node)| node.rel_path == std::path::Path::new(&name))
+            {
+                break std::path::PathBuf::from(name);
+            }
+            n += 1;
+        };
+        let title = rel.file_stem().unwrap().to_string_lossy().to_string();
+        let page = Page {
+            id: PageId::new(),
+            title,
+            created: String::new(),
+            updated: String::new(),
+            icon: None,
+            blocks: Vec::new(),
+        };
+        if let Err(e) = self.ws.save_page(&rel, &page) {
+            self.status = format!("create failed: {e}");
+            return;
+        }
+        if let Err(e) = self.refresh_tree() {
+            self.status = format!("created; tree refresh failed: {e}");
+            return;
+        }
+        self.status = format!("created {}", rel.display());
     }
 
     fn run_search(&mut self) {
@@ -354,9 +482,15 @@ impl AppState {
 
     fn search_confirm(&mut self) {
         self.mode = Mode::Normal;
-        let Some(hit) = self.search_results.get(self.search_sel).cloned() else { return };
+        let Some(hit) = self.search_results.get(self.search_sel).cloned() else {
+            return;
+        };
         // Find the page's rel_path by matching id in the flattened tree.
-        let rel = self.flat_tree.iter().find(|(_, n)| n.id.0 == hit.page_id).map(|(_, n)| n.rel_path.clone());
+        let rel = self
+            .flat_tree
+            .iter()
+            .find(|(_, n)| n.id.0 == hit.page_id)
+            .map(|(_, n)| n.rel_path.clone());
         if let Some(rel) = rel {
             if let Err(e) = self.open_page(&rel) {
                 self.status = format!("open failed: {e}");
@@ -368,7 +502,6 @@ impl AppState {
 }
 
 /// Step an index by delta within [0, len), saturating at the ends.
-#[allow(dead_code)]
 fn clamp_step(cur: usize, delta: i64, len: usize) -> usize {
     let max = len.saturating_sub(1) as i64;
     let next = (cur as i64 + delta).clamp(0, max);
@@ -392,7 +525,9 @@ mod tests {
             created: String::new(),
             updated: String::new(),
             icon: None,
-            blocks: vec![Block::new(BlockKind::Paragraph { text: "hello".into() })],
+            blocks: vec![Block::new(BlockKind::Paragraph {
+                text: "hello".into(),
+            })],
         };
         ws.save_page(Path::new("Home.md"), &page).unwrap();
         (dir, ws)
@@ -427,7 +562,9 @@ mod tests {
         let before = app.open.as_ref().unwrap().page.blocks.len();
 
         app.apply(Action::NewBlock);
-        for c in "world".chars() { app.apply(Action::InsertChar(c)); }
+        for c in "world".chars() {
+            app.apply(Action::InsertChar(c));
+        }
         app.apply(Action::Commit);
 
         let page = &app.open.as_ref().unwrap().page;
@@ -462,13 +599,19 @@ mod tests {
         app.apply(crate::action::Action::OpenSlashMenu);
         assert_eq!(app.mode, crate::action::Mode::SlashMenu);
         // move to the Heading 1 entry
-        let target = AppState::SLASH_KINDS.iter()
-            .position(|k| matches!(k, note_core::model::BlockKind::Heading { level: 1, .. })).unwrap();
-        for _ in 0..target { app.apply(crate::action::Action::MoveDown); }
+        let target = AppState::SLASH_KINDS
+            .iter()
+            .position(|k| matches!(k, note_core::model::BlockKind::Heading { level: 1, .. }))
+            .unwrap();
+        for _ in 0..target {
+            app.apply(crate::action::Action::MoveDown);
+        }
         app.apply(crate::action::Action::Confirm);
 
         let b = &app.open.as_ref().unwrap().page.blocks[0];
-        assert!(matches!(&b.kind, note_core::model::BlockKind::Heading { level: 1, text } if text == "hello"));
+        assert!(
+            matches!(&b.kind, note_core::model::BlockKind::Heading { level: 1, text } if text == "hello")
+        );
         assert_eq!(app.mode, crate::action::Mode::Normal);
     }
 
@@ -478,15 +621,26 @@ mod tests {
         let mut ws = note_core::Workspace::open(dir.path()).unwrap();
         use note_core::model::{Block, BlockKind, Page, PageId};
         let mk = |title: &str, body: &str| Page {
-            id: PageId::new(), title: title.into(), created: String::new(), updated: String::new(),
-            icon: None, blocks: vec![Block::new(BlockKind::Paragraph { text: body.into() })],
+            id: PageId::new(),
+            title: title.into(),
+            created: String::new(),
+            updated: String::new(),
+            icon: None,
+            blocks: vec![Block::new(BlockKind::Paragraph { text: body.into() })],
         };
-        ws.save_page(std::path::Path::new("Alpha.md"), &mk("Alpha", "uniquetoken here")).unwrap();
-        ws.save_page(std::path::Path::new("Beta.md"), &mk("Beta", "nothing")).unwrap();
+        ws.save_page(
+            std::path::Path::new("Alpha.md"),
+            &mk("Alpha", "uniquetoken here"),
+        )
+        .unwrap();
+        ws.save_page(std::path::Path::new("Beta.md"), &mk("Beta", "nothing"))
+            .unwrap();
 
         let mut app = AppState::new(ws).unwrap();
         app.apply(crate::action::Action::OpenSearch);
-        for c in "uniquetoken".chars() { app.apply(crate::action::Action::InsertChar(c)); }
+        for c in "uniquetoken".chars() {
+            app.apply(crate::action::Action::InsertChar(c));
+        }
         assert_eq!(app.search_results.len(), 1);
         assert_eq!(app.search_results[0].title, "Alpha");
 
@@ -496,13 +650,28 @@ mod tests {
     }
 
     #[test]
+    fn new_page_creates_and_lists() {
+        let (_d, ws) = seeded_ws();
+        let mut app = AppState::new(ws).unwrap();
+        let before = app.flat_tree.len();
+        app.apply(crate::action::Action::NewPage);
+        assert_eq!(app.flat_tree.len(), before + 1);
+        assert!(app
+            .flat_tree
+            .iter()
+            .any(|(_, n)| n.title.starts_with("Untitled-")));
+    }
+
+    #[test]
     fn save_persists_to_disk() {
         let (dir, ws) = seeded_ws();
         let root = dir.path().to_path_buf();
         let mut app = AppState::new(ws).unwrap();
         app.open_page(std::path::Path::new("Home.md")).unwrap();
         app.apply(Action::NewBlock);
-        for c in "persisted".chars() { app.apply(Action::InsertChar(c)); }
+        for c in "persisted".chars() {
+            app.apply(Action::InsertChar(c));
+        }
         app.apply(Action::Commit);
         app.apply(Action::Save);
         assert!(!app.open.as_ref().unwrap().dirty);
@@ -510,6 +679,9 @@ mod tests {
         // Reload from a fresh workspace
         let ws2 = note_core::Workspace::open(&root).unwrap();
         let reloaded = ws2.load_page(std::path::Path::new("Home.md")).unwrap();
-        assert!(reloaded.blocks.iter().any(|b| crate::block_text::block_text(&b.kind) == "persisted"));
+        assert!(reloaded
+            .blocks
+            .iter()
+            .any(|b| crate::block_text::block_text(&b.kind) == "persisted"));
     }
 }
