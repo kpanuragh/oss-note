@@ -1,9 +1,11 @@
 use serde::Serialize;
+use std::path::{Path, PathBuf};
 
 use note_core::storage::PageNode;
-use note_core::{CoreError, Workspace};
+use note_core::{CoreError, History, Workspace};
+use note_core::model::Page;
 
-use crate::state::GuiState;
+use crate::state::{GuiState, OpenPage};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TreeNode {
@@ -30,6 +32,18 @@ pub fn get_tree(state: &GuiState) -> Result<Vec<TreeNode>, CoreError> {
     let mut out = Vec::new();
     flatten(&tree, 0, &mut out);
     Ok(out)
+}
+
+pub fn get_page(state: &mut GuiState, rel: &str) -> Result<Page, CoreError> {
+    let workspace = state.ws.as_ref().ok_or_else(|| CoreError::Conflict("no workspace open".into()))?;
+    let page = workspace.load_page(Path::new(rel))?;
+    let returned = page.clone();
+    state.open = Some(OpenPage {
+        rel_path: PathBuf::from(rel),
+        page,
+        history: History::new(),
+    });
+    Ok(returned)
 }
 
 fn flatten(nodes: &[PageNode], depth: usize, out: &mut Vec<TreeNode>) {
@@ -81,5 +95,18 @@ mod tests {
     fn tree_without_workspace_errors() {
         let state = GuiState::new();
         assert!(get_tree(&state).is_err());
+    }
+
+    #[test]
+    fn get_page_opens_and_returns_blocks() {
+        let dir = tempfile::tempdir().unwrap();
+        let _ = seeded(dir.path());
+        let mut state = GuiState::new();
+        open_workspace(&mut state, dir.path().to_str().unwrap()).unwrap();
+        let page = get_page(&mut state, "Home.md").unwrap();
+        assert_eq!(page.title, "Home");
+        assert_eq!(page.blocks.len(), 1);
+        assert!(state.open.is_some());
+        assert_eq!(state.open.as_ref().unwrap().rel_path, std::path::Path::new("Home.md"));
     }
 }
